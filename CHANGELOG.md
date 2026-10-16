@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.6 — 13.10.2026
+
+- **CRM → Linked Contact on quotes is marked as deprecated by Bitrix24.** On 09.10.2026 the
+  documentation stopped developing `crm.quote.contact.*` and points new integrations to
+  `crm.item.update` with `contactIds`, which rewrites the whole set of contacts and cannot set
+  Primary or Sort. The methods have not been removed, so the operations stay; the Quote option
+  of Record Type and the README say so. Links on deals, leads and companies are not affected.
+- **CRM → Requisite Template → Update says that `ENTITY_TYPE_ID` and `COUNTRY_ID` do not
+  change.** Bitrix24 fixes both when the template is created and ignores new values on update,
+  while the fields example shows them.
+- No change to any parameter, operation, request or output.
+
 ## 0.11.5 — 03.10.2026
 
 - **CRM → Order Link → Create returns the link itself**: `orderId`, `ownerId`, `ownerTypeId`, the

@@ -175,6 +175,10 @@ export const requisiteTemplateResource: Resource = {
 		plural: 'requisite templates',
 		listIdField: 'ID',
 		fieldsExample: '{"ENTITY_TYPE_ID": 8, "COUNTRY_ID": 1, "NAME": "Sole trader", "ACTIVE": "Y"}',
+		descriptions: {
+			update:
+				'Change fields of a requisite template; fields not given stay as they are. ENTITY_TYPE_ID and COUNTRY_ID are fixed when the template is created: Bitrix24 ignores new values for them.',
+		},
 	}),
 };
 

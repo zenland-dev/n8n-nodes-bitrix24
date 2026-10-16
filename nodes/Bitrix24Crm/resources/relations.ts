@@ -148,7 +148,13 @@ export const linkedContactResource = linkResource({
 			{ name: 'Company', value: 'company' },
 			{ name: 'Deal', value: 'deal' },
 			{ name: 'Lead', value: 'lead' },
-			{ name: 'Quote', value: 'quote' },
+			{
+				name: 'Quote',
+				value: 'quote',
+				// Deprecated in the docs of 09.10.2026; deal, lead and company links are not.
+				description:
+					'Bitrix24 no longer develops the quote link methods (crm.quote.contact.*) but has not removed them. Its replacement, crm.item.update with contactIds, rewrites the whole set and cannot set Primary or Sort.',
+			},
 		],
 	},
 	linked: 'contact',

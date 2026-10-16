@@ -158,7 +158,7 @@ an old integration needs their exact behaviour.
 | **Timeline Note** | Save, Get, Delete |
 | **Timeline Log Entry** | Create, Get, Get Many, Delete |
 | **Timeline Entry** | Link to Record, Unlink From Record, Get Links, Pin, Unpin |
-| **Linked Contact** | Add, Remove, Get Many, Replace All, Remove All (on leads, deals, quotes, companies) |
+| **Linked Contact** | Add, Remove, Get Many, Replace All, Remove All (on leads, deals, quotes, companies; Bitrix24 no longer develops the quote methods, `crm.quote.contact.*`) |
 | **Linked Company** | the same, on contacts |
 | **Duplicate** | Find by Phone or Email, Get Extra Search Fields, Get Addable Search Fields, Add Search Field, Remove Search Field |
 | **Pipeline** | Create, Get, Get Many, Update, Delete, Get Fields |
