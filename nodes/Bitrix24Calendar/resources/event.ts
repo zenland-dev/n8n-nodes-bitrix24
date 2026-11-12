@@ -18,6 +18,7 @@ import {
 	IMPORTANCE_OPTIONS,
 	meetingSettingsProperty,
 	optionalDay,
+	optionalInstant,
 	ownerIdProperty,
 	readAttendees,
 	readCrmRecords,
@@ -60,6 +61,7 @@ function eventFields(
 		importance: source.importance,
 		private_event: yn(source.private),
 		location: source.location,
+		doCheckOccupancy: yn(source.checkOccupancy),
 		attendees,
 		// Without is_meeting an attendee list is stored but nobody is invited.
 		is_meeting: attendees === undefined ? undefined : 'Y',
@@ -86,6 +88,14 @@ const createFields: INodeProperties = {
 			default: 'busy',
 			options: ACCESSIBILITY_OPTIONS,
 			description: 'How the participants look to others while the event lasts',
+		},
+		{
+			displayName: 'Check Meeting Room',
+			name: 'checkOccupancy',
+			type: 'boolean',
+			default: true,
+			description:
+				'Whether Bitrix24 refuses the event when the meeting room in Location is taken at that time. Off saves the event anyway.',
 		},
 		{
 			displayName: 'Color',
@@ -122,7 +132,8 @@ const createFields: INodeProperties = {
 			name: 'location',
 			type: 'string',
 			default: '',
-			description: 'Where it takes place, as free text',
+			description:
+				'Where it takes place, as free text. To book a meeting room, write calendar_&lt;ID&gt; with the ID that Calendar → Get Many gives for Meeting Room.',
 		},
 		{
 			displayName: 'Private',
@@ -180,6 +191,14 @@ const updateFields: INodeProperties = {
 			description: 'Move the event into another calendar of the same owner',
 		},
 		{
+			displayName: 'Check Meeting Room',
+			name: 'checkOccupancy',
+			type: 'boolean',
+			default: true,
+			description:
+				'Whether Bitrix24 refuses the event when the meeting room in Location is taken at that time. Off saves the event anyway.',
+		},
+		{
 			displayName: 'Color',
 			name: 'color',
 			type: 'color',
@@ -221,7 +240,8 @@ const updateFields: INodeProperties = {
 			name: 'location',
 			type: 'string',
 			default: '',
-			description: 'Where it takes place, as free text',
+			description:
+				'Where it takes place, as free text. To book a meeting room, write calendar_&lt;ID&gt; with the ID that Calendar → Get Many gives for Meeting Room.',
 		},
 		{
 			displayName: 'Name',
@@ -474,6 +494,15 @@ export const eventResource: Resource = {
 					placeholder: '4, 7',
 					description: 'Comma-separated IDs of the calendars to read. Empty reads every calendar of the owner.',
 				},
+				{
+					displayName: 'Changed Since',
+					name: 'modifiedSince',
+					type: 'dateTime',
+					default: '',
+					description:
+						'Only the events changed or deleted at this moment or later, within the period above. Deleted ones come with DELETED Y. Pass the largest TIMESTAMP_X_ISO of the previous run to read only what changed since.',
+					hint: 'The moment itself counts, so events changed within that second come again: tell them apart by ID',
+				},
 			],
 			async execute(itemIndex) {
 				const sections = idList(this, this.getNodeParameter('sectionIds', itemIndex, ''), 'Calendar IDs', itemIndex);
@@ -482,6 +511,12 @@ export const eventResource: Resource = {
 					from: optionalDay(this, this.getNodeParameter('from', itemIndex, ''), 'From', itemIndex),
 					to: optionalDay(this, this.getNodeParameter('to', itemIndex, ''), 'To', itemIndex),
 					section: sections.length > 0 ? sections : undefined,
+					modified_since: optionalInstant(
+						this,
+						this.getNodeParameter('modifiedSince', itemIndex, ''),
+						'Changed Since',
+						itemIndex,
+					),
 				});
 
 				const body = await bitrix24Request.call(this, 'calendar.event.get', params, { itemIndex });

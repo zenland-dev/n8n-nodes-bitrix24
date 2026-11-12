@@ -170,6 +170,20 @@ export function optionalDay(
 	return String(value ?? '').trim() === '' ? undefined : dayOf(ctx, value, label, itemIndex);
 }
 
+/**
+ * A moment with its zone, as `modified_since` wants it: ISO 8601 with a mandatory offset. A value
+ * that has one (TIMESTAMP_X_ISO of an answer) keeps its instant; one without is workflow time.
+ */
+export function optionalInstant(
+	ctx: IExecuteFunctions,
+	value: unknown,
+	label: string,
+	itemIndex: number,
+): string | undefined {
+	if (String(value ?? '').trim() === '') return undefined;
+	return instant(ctx, value, label, itemIndex).toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
 // ── Event parts ────────────────────────────────────────────────────────────
 
 export const remindersProperty: INodeProperties = {

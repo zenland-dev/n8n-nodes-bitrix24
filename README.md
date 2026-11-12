@@ -1,7 +1,7 @@
 # @zenland-dev/n8n-nodes-bitrix24
 
 n8n community nodes for [Bitrix24](https://www.bitrix24.com): a CRM node with 268 operations
-across 42 resources, a catalog node with 148 operations across 26 resources, a tasks node with 129
+across 42 resources, a catalog node with 148 operations across 26 resources, a tasks node with 130
 operations across 17 resources, a messenger node with 63 operations, an open lines node with 43, a Drive node with 36, a chatbot node with 34, an
 employees node with 32, a calendar node with 21, a lists node with 19, a business process node with
 10, an event log node with 5, a consents node with 3 and an AI node with 3, a node that calls any of
@@ -13,8 +13,8 @@ Written from scratch against the official REST documentation
 ([bitrix24/b24restdocs](https://github.com/bitrix24/b24restdocs), read on 14.09.2026). No code
 from any other package.
 
-**Status: 0.10.2.** Every operation of the CRM, tasks, Drive, chatbot, calendar, lists and event log
-nodes was run against a live Bitrix24 portal, 143 of the 148 of the catalog node, 29 of the 32 of the
+**Status: 0.10.2.** Every operation of the CRM, Drive, chatbot, calendar, lists and event log
+nodes was run against a live Bitrix24 portal, 129 of the 130 of the tasks node, 143 of the 148 of the catalog node, 29 of the 32 of the
 employees node, 57 of the 63 of the messenger node, 14 of the 43 of the open lines node, 7 of the 10 of the business process node, 2 of the 3 of the consents node and
 1 of the 3 of the AI node: reads as they are, writes on objects the test created and deleted. What was
 not run, and why, is under [What was checked](#what-was-checked). Operations that work with a
@@ -254,7 +254,7 @@ stages, templates, flows, workgroups and scrum. The webhook needs the `task` per
 | Resource | Operations |
 |---|---|
 | **Task** | Create, Get, Get Many, Update, Delete, Get Fields, Start, Pause, Defer, Complete, Reopen, Approve, Return for Rework, Delegate, Start Watching, Stop Watching, Add to Favorites, Remove From Favorites, Pin, Unpin, Mute, Unmute, Add Comment, Get History, Get Counters, Check Access, Attach File, Get Daily Plan |
-| **Checklist Item** | Create, Get, Get Many, Update, Delete, Complete, Reopen, Move After |
+| **Checklist Item** | Create, Get, Get Many, Update, Delete, Delete All, Complete, Reopen, Move After |
 | **Time Entry** | Create, Get, Get Many, Update, Delete |
 | **Result** | Create, Create From Chat Message, Get Many, Update, Delete |
 | **Dependency** | Create, Delete, Get Many |
@@ -330,6 +330,13 @@ in does not open.
 A conversation has one address in three spellings: `chat123` for group chat 123, `sg12` for the
 chat of workgroup 12, and a plain user ID such as `7` for the private chat with user 7. Operations
 that only make sense for group chats take **Chat ID**, a number, and accept `chat123` as well.
+
+**Send Typing Indicator** is the exception: `im.dialog.writing` answers `ACCESS_ERROR` to `sg12`, so
+the node refuses it before the call. Give the workgroup chat as `chat` and its number, which **Find
+by Linked Object** returns.
+
+**Message → Get Many** with **Include HTML Text** adds `text_converted` to every message: the text
+with its BB codes, `[b]` and the like, turned into HTML.
 
 **Chat → Find by Linked Object** gets the chat of a task (`TASKS_TASK` and the task ID), a CRM
 record (`CRM` and `DEAL|1663`), a workgroup, a calendar event or a call. **Create** refuses to bind a
@@ -612,6 +619,16 @@ and deletes them, and in **Event → Create** the *Calendar* parameter either na
 choice to Bitrix24. A webhook made by an ordinary user can only add calendars to that user;
 an administrator can add them to anyone.
 
+**Access (JSON)** sets who may see and change a calendar, in the form **Get Many** gives it in
+`ACCESS`: `{"U1": 19, "D3": 13}`. A key is a user (`U`), a department (`D`), a user group (`G`) or a
+role in a workgroup (`SG12_A` owner, `_E` moderators, `_K` members); a value is a permission ID.
+The IDs differ from portal to portal, so copy them from a calendar that already has the rights you
+want. On Update the object replaces the rights as a whole, and `{}` resets them to the default.
+Without the right to manage access, Bitrix24 ignores the object and says nothing.
+
+**Allow Export** on Create gives the calendar an iCal link. Bitrix24 always exports the whole
+calendar, and `calendar.section.update` takes no export at all, so it cannot be changed later.
+
 The organizer of an event the node creates is always the webhook user. Bitrix24 has no way to hand
 an event over to someone else afterwards: to change the organizer, delete the event and create it
 again on behalf of that person. **Organizer User ID** in Update is for the opposite case — the
@@ -638,6 +655,15 @@ Dates come back the way the portal writes them, `DD/MM/YYYY hh:mm:ss` or `MM/DD/
 depending on its language, so they are text and not ISO. To compare or sort, use `DATE_FROM_TS_UTC`
 and `DATE_TO_TS_UTC`, which are timestamps, and `TZ_FROM` for the zone the event is held in.
 
+### Changes since a moment
+
+**Changed Since** in **Get Many** returns only the events changed at that moment or later, deleted
+ones included, with `DELETED` `Y`. Keep the largest `TIMESTAMP_X_ISO` of one run and pass it to the
+next: it goes as it is, while a value without an offset is read in the workflow's time zone. The
+period still applies, so a change to an event outside it does not come back. The moment itself
+counts, and events changed within that second come again: tell them apart by `ID`. An answer to an
+invitation does not change the event, so it is not in the list.
+
 ### Participants and answers
 
 **Attendee User IDs** invites people: the node marks the event as a meeting, and everyone on the
@@ -657,6 +683,11 @@ fails with `Error while retrieving status` and Set answers success while storing
 fill their time — a user with nothing booked comes back with an empty list, which is what makes it
 usable for finding a free slot. Only events that take up time are counted: an event whose
 Accessibility is *Free* does not show up there, while *Busy* and an all-day event do.
+
+**Location** is free text, or a meeting room to book, written `calendar_` and the ID of the room's
+calendar as **Calendar → Get Many** lists it under *Meeting Room*: `calendar_3`. Bitrix24 refuses an
+event in a room that is taken at that time (`CALENDAR_LOCATION_OCCUPANCY_CONFLICT`), unless **Check
+Meeting Room** is off.
 
 ### Recurring events
 
@@ -1465,7 +1496,12 @@ My Plan stages and files the run created and deleted at the end.
 | Write, checked | 73 |
 | Read, checked | 38 |
 | Works, with a Bitrix24 limitation | 18 |
-| Not checked | 0 |
+| Not checked | 1 |
+
+The one not checked is **Checklist Item → Delete All**: `task.checklistitem.deleteall` appeared on
+03.11.2026, after the runs, and the operation follows its documentation. Bitrix24 answers `true`
+for a task with no checklists, and for an administrator even for a task that does not exist, so the
+output says only that the call went through.
 
 The scrum operations waited until 23.09.2026 for a scrum: the API makes a collab instead. They ran in
 a hidden scrum made in the Bitrix24 interface, with the webhook user alone in it, on sprints, a
@@ -1567,6 +1603,10 @@ or CRM links, so nobody was invited or notified. Everything created was deleted 
 
 The limitations are the two meeting-status operations, which need an event that is a meeting, and
 Get Availability, which counts only events that take up time.
+
+Three parameters came later, from the documentation of November 2026, and were not run on a portal:
+**Changed Since** in Event → Get Many, **Check Meeting Room** in Event → Create and Update, and
+**Access (JSON)** in Calendar → Create and Update.
 
 That run found the weekly recurrence bug, fixed before this version: an event repeating weekly with
 no weekday picked was stored by Bitrix24 as repeating on Monday and then never came back from

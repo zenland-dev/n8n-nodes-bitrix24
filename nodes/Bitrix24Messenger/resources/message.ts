@@ -173,6 +173,7 @@ export const messageResource: Resource = {
 				{ ...messageIdProperty, displayName: 'From Message ID', name: 'fromMessageId', displayOptions: { show: { direction: ['before', 'after'] } }, description: 'The message to count from; it is not included' },
 				...returnAllProperties('messages'),
 				{ displayName: 'Include Authors and Files', name: 'join', type: 'boolean', default: true, description: 'Whether to put the author and the attached files on each message instead of leaving them out' },
+				{ displayName: 'Include HTML Text', name: 'convertText', type: 'boolean', default: false, description: 'Whether to add text_converted to each message: its text with the BB codes turned into HTML' },
 			],
 			async execute(itemIndex) {
 				const dialogId = readDialogId(this, itemIndex);
@@ -180,6 +181,7 @@ export const messageResource: Resource = {
 				const returnAll = this.getNodeParameter('returnAll', itemIndex) as boolean;
 				const limit = returnAll ? Infinity : (this.getNodeParameter('limit', itemIndex) as number);
 				const join = this.getNodeParameter('join', itemIndex, true) === true;
+				const convert = this.getNodeParameter('convertText', itemIndex, false) === true;
 				let cursor = direction === 'latest' ? undefined : messageId(this, itemIndex, 'fromMessageId', 'From Message ID');
 				const forward = direction === 'after';
 				const out: IDataObject[] = [];
@@ -188,6 +190,7 @@ export const messageResource: Resource = {
 				for (let page = 0; page < MAX_PAGES && out.length < limit; page++) {
 					const params: IDataObject = { DIALOG_ID: dialogId, LIMIT: MESSAGE_PAGE };
 					if (cursor !== undefined) params[forward ? 'FIRST_ID' : 'LAST_ID'] = cursor;
+					if (convert) params.CONVERT_TEXT = 'Y';
 					const body = await bitrix24Request.call(this, 'im.dialog.messages.get', params, { itemIndex });
 					const result = (body.result ?? {}) as IDataObject;
 					const messages = valuesOf(result.messages).filter((m) => !seen.has(Number(m.id)));
@@ -371,9 +374,22 @@ export const messageResource: Resource = {
 			name: 'Send Typing Indicator',
 			action: 'Show that the webhook user is typing',
 			description: 'Show "typing…" in a conversation for a few seconds, e.g. while a workflow prepares an answer',
-			properties: [dialogIdProperty()],
+			properties: [
+				{
+					...dialogIdProperty(),
+					description:
+						'The conversation: chat123 for a group chat, or a user ID such as 7 for the private chat with that user. A workgroup chat goes by its chat number too: sg12 is refused by Bitrix24 here.',
+				},
+			],
 			async execute(itemIndex) {
 				const dialogId = readDialogId(this, itemIndex);
+				// im.dialog.writing answers ACCESS_ERROR to sgXXX (docs of 12.11.2026); say why before the call.
+				if (dialogId.startsWith('sg')) {
+					throw new NodeOperationError(this.getNode(), 'The typing indicator does not take a workgroup dialog ID such as sg12', {
+						itemIndex,
+						description: 'Give the chat of the workgroup as chat plus its chat ID, which Chat → Find by Linked Object returns for the workgroup.',
+					});
+				}
 				await bitrix24Request.call(this, 'im.dialog.writing', { DIALOG_ID: dialogId }, { itemIndex });
 				return { dialogId, typing: true };
 			},

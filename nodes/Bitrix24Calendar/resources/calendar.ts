@@ -1,7 +1,8 @@
 import type { IDataObject, IExecuteFunctions, INodeProperties } from 'n8n-workflow';
+import { NodeOperationError } from 'n8n-workflow';
 
 import { extractRows } from '../../../shared/list';
-import { compact, returnAllProperties } from '../../../shared/params';
+import { compact, jsonValue, returnAllProperties } from '../../../shared/params';
 import { numberProperty, stringProperty } from '../../../shared/props';
 import type { Resource } from '../../../shared/spec';
 import { bitrix24Request } from '../../../shared/transport';
@@ -22,33 +23,57 @@ const ownTypeProperty: INodeProperties = {
 
 const calendarIdProperty = numberProperty('Calendar ID', 'sectionId', 'ID of the calendar, as Get Many returns it in ID');
 
-const exportProperties: INodeProperties[] = [
-	{
-		displayName: 'Allow Export',
-		name: 'exportAllow',
-		type: 'boolean',
-		default: false,
-		description: 'Whether the calendar can be subscribed to from outside Bitrix24 by an iCal link',
-	},
-	{
-		displayName: 'Export Period',
-		name: 'exportPeriod',
-		type: 'options',
-		default: '3_9',
-		displayOptions: { show: { exportAllow: [true] } },
-		options: [
-			{ name: '3 Months Back, 9 Ahead', value: '3_9' },
-			{ name: '6 Months Back, 12 Ahead', value: '6_12' },
-			{ name: 'Everything', value: 'all' },
-		],
-		description: 'How much of the calendar the link gives out',
-	},
-];
+/**
+ * `calendar.section.add` keeps export only when ALLOW and SET come together, and stores the period
+ * as `all` whatever SET says. `calendar.section.update` takes no export at all (docs of 10.11.2026),
+ * so Update has no such parameter and Create has no period.
+ */
+const exportAllowProperty: INodeProperties = {
+	displayName: 'Allow Export',
+	name: 'exportAllow',
+	type: 'boolean',
+	default: false,
+	description:
+		'Whether the calendar can be subscribed to from outside Bitrix24 by an iCal link. Bitrix24 exports the whole calendar, with no period to choose, and Update cannot change this later.',
+};
 
 function readExport(ctx: IExecuteFunctions, itemIndex: number): IDataObject | undefined {
 	const allow = ctx.getNodeParameter('exportAllow', itemIndex, false) as boolean;
-	if (!allow) return undefined;
-	return { ALLOW: true, SET: String(ctx.getNodeParameter('exportPeriod', itemIndex, '3_9')) };
+	return allow ? { ALLOW: true, SET: 'all' } : undefined;
+}
+
+const ACCESS_CODES =
+	'Keys are U&lt;user ID&gt;, D&lt;department ID&gt;, G&lt;user group ID&gt;, or SG&lt;workgroup ID&gt; with _A owner, _E moderators, _K members; values are permission IDs, which differ from portal to portal.';
+
+function accessProperty(update: boolean): INodeProperties {
+	return {
+		displayName: 'Access (JSON)',
+		name: 'access',
+		type: 'json',
+		default: '',
+		description: update
+			? `Who may see and change the calendar, as Get Many gives it in ACCESS, e.g. {"U1": 19, "D3": 13}. It replaces the rights as a whole, {} resets them to the default, empty leaves them as they are. ${ACCESS_CODES}`
+			: `Who may see and change the calendar, as Get Many gives it in ACCESS, e.g. {"U1": 19, "D3": 13}. Empty gives the default rights. ${ACCESS_CODES}`,
+		hint: 'Without the right to manage access, Bitrix24 ignores it and says nothing',
+	};
+}
+
+/** `access` as calendar.section.add and .update take it: an object of access codes and permission IDs. */
+function readAccess(ctx: IExecuteFunctions, itemIndex: number): IDataObject | undefined {
+	const value = jsonValue<unknown>(ctx, ctx.getNodeParameter('access', itemIndex, ''), 'Access (JSON)', itemIndex, undefined);
+	if (value === undefined) return undefined;
+	const valid =
+		value !== null &&
+		typeof value === 'object' &&
+		!Array.isArray(value) &&
+		Object.values(value).every((id) => Number.isInteger(id) || (typeof id === 'string' && /^\d+$/.test(id)));
+	if (!valid) {
+		throw new NodeOperationError(ctx.getNode(), 'Access (JSON) is an object of access codes and permission IDs', {
+			itemIndex,
+			description: 'For example {"U1": 19, "D3": 13}, the way Calendar → Get Many shows it in ACCESS.',
+		});
+	}
+	return value as IDataObject;
 }
 
 const lookProperties: INodeProperties[] = [
@@ -85,7 +110,8 @@ export const calendarResource: Resource = {
 				stringProperty('Name', 'name', 'Name of the calendar', true),
 				stringProperty('Description', 'description', 'What the calendar is for'),
 				...lookProperties,
-				...exportProperties,
+				exportAllowProperty,
+				accessProperty(false),
 			],
 			async execute(itemIndex) {
 				const params: IDataObject = compact({
@@ -95,6 +121,7 @@ export const calendarResource: Resource = {
 					color: this.getNodeParameter('color', itemIndex, ''),
 					text_color: this.getNodeParameter('textColor', itemIndex, ''),
 					export: readExport(this, itemIndex),
+					access: readAccess(this, itemIndex),
 				});
 				const body = await bitrix24Request.call(this, 'calendar.section.add', params, { itemIndex });
 				return { id: Number(body.result) };
@@ -104,7 +131,8 @@ export const calendarResource: Resource = {
 			value: 'update',
 			name: 'Update',
 			action: 'Update a calendar',
-			description: 'Rename a calendar, recolour it or change how it is exported',
+			description:
+				'Rename a calendar, recolour it or change who may use it. A field left empty keeps its value; export is set only by Create.',
 			properties: [
 				ownTypeProperty,
 				ownerIdProperty,
@@ -112,7 +140,7 @@ export const calendarResource: Resource = {
 				stringProperty('Name', 'name', 'New name of the calendar'),
 				stringProperty('Description', 'description', 'What the calendar is for'),
 				...lookProperties,
-				...exportProperties,
+				accessProperty(true),
 			],
 			async execute(itemIndex) {
 				const params: IDataObject = compact({
@@ -122,7 +150,7 @@ export const calendarResource: Resource = {
 					description: this.getNodeParameter('description', itemIndex, ''),
 					color: this.getNodeParameter('color', itemIndex, ''),
 					text_color: this.getNodeParameter('textColor', itemIndex, ''),
-					export: readExport(this, itemIndex),
+					access: readAccess(this, itemIndex),
 				});
 				const body = await bitrix24Request.call(this, 'calendar.section.update', params, { itemIndex });
 				return { id: Number(body.result) };

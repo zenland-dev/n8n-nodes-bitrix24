@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.12.0 — 12.11.2026
+
+- **Tasks → Checklist Item → Delete All** deletes every checklist of a task with its items, members
+  and files (`task.checklistitem.deleteall`, in the documentation since 03.11.2026). If one item may
+  not be edited, Bitrix24 deletes nothing and answers an error. It answers success for a task with no
+  checklists too, and for an administrator even for a task that does not exist, so the output is
+  `taskId` and `checklistsDeleted: true` and claims nothing more.
+- **Calendar → Calendar → Update no longer has Allow Export and Export Period.**
+  `calendar.section.update` takes no export at all (documentation of 10.11.2026), so what was set
+  there never reached Bitrix24. A workflow that had them set keeps working: n8n drops the stored values.
+- **Calendar → Calendar → Create has no Export Period.** Bitrix24 stores the period as the whole
+  calendar whatever is sent, and keeps export only when `ALLOW` and `SET` come together. Allow
+  Export now sends `SET` `all`; the node used to send the period picked, `3_9` by default, which
+  Bitrix24 did not keep.
+- **Calendar → Calendar → Create and Update take Access (JSON)**: the rights in the form Get Many
+  gives them in `ACCESS`. On Update the object replaces the rights, and `{}` resets them to the
+  default.
+- **Calendar → Event → Get Many has Changed Since** (`modified_since`): only the events changed at
+  that moment or later, deleted ones included, with `DELETED` `Y`. `TIMESTAMP_X_ISO` of an answer
+  goes as it is; a value without an offset is read in the workflow's time zone.
+- **Calendar → Event → Create and Update have Check Meeting Room** (`doCheckOccupancy`), and
+  Location says how to book a meeting room: `calendar_` and the ID of the room's calendar.
+- **Messenger → Message → Get Many has Include HTML Text** (`CONVERT_TEXT`), which adds
+  `text_converted` to every message.
+- **Messenger → Message → Send Typing Indicator refuses a workgroup dialog such as `sg12`** before
+  the call: `im.dialog.writing` answers `ACCESS_ERROR` to it (documentation of 12.11.2026). The
+  chat of a workgroup goes as `chat` and its number.
+- The new operation and parameters follow the documentation and were not run on a portal. Two
+  parameters were removed, as above; nothing was renamed.
+
 ## 0.11.6 — 13.10.2026
 
 - **CRM → Linked Contact on quotes is marked as deprecated by Bitrix24.** On 09.10.2026 the

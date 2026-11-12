@@ -146,6 +146,21 @@ export const checklistItemResource: Resource = {
 			},
 		},
 		{
+			value: 'deleteAll',
+			name: 'Delete All',
+			action: 'Delete every checklist of a task',
+			description:
+				'Delete all checklists of a task with their items, members and files. If one item may not be edited, nothing is deleted.',
+			properties: [taskIdProperty],
+			async execute(itemIndex) {
+				const taskId = positiveInt(this, 'taskId', itemIndex, 'Task ID');
+				// Answers true for a task with no checklists too, and for an administrator even for a task
+				// that does not exist (docs of 03.11.2026), so the output does not claim anything was there.
+				await bitrix24Request.call(this, 'task.checklistitem.deleteall', { TASKID: taskId }, { itemIndex });
+				return { taskId, checklistsDeleted: true };
+			},
+		},
+		{
 			value: 'complete',
 			name: 'Complete',
 			action: 'Tick a checklist item',
