@@ -1,7 +1,7 @@
 # @zenland-dev/n8n-nodes-bitrix24
 
 n8n community nodes for [Bitrix24](https://www.bitrix24.com): a CRM node with 268 operations
-across 42 resources, a catalog node with 148 operations across 26 resources, a tasks node with 130
+across 42 resources, a catalog node with 148 operations across 26 resources, a tasks node with 131
 operations across 17 resources, a messenger node with 63 operations, an open lines node with 43, a Drive node with 36, a chatbot node with 34, an
 employees node with 32, a calendar node with 21, a lists node with 19, a business process node with
 10, an event log node with 5, a consents node with 3 and an AI node with 3, a node that calls any of
@@ -14,7 +14,7 @@ Written from scratch against the official REST documentation
 from any other package.
 
 **Status: 0.10.2.** Every operation of the CRM, Drive, chatbot, calendar, lists and event log
-nodes was run against a live Bitrix24 portal, 129 of the 130 of the tasks node, 143 of the 148 of the catalog node, 29 of the 32 of the
+nodes was run against a live Bitrix24 portal, 129 of the 131 of the tasks node, 143 of the 148 of the catalog node, 29 of the 32 of the
 employees node, 57 of the 63 of the messenger node, 14 of the 43 of the open lines node, 7 of the 10 of the business process node, 2 of the 3 of the consents node and
 1 of the 3 of the AI node: reads as they are, writes on objects the test created and deleted. What was
 not run, and why, is under [What was checked](#what-was-checked). Operations that work with a
@@ -260,7 +260,7 @@ stages, templates, flows, workgroups and scrum. The webhook needs the `task` per
 | **Dependency** | Create, Delete, Get Many |
 | **Kanban Stage** | Create, Get Many, Update, Delete, Move Task, Check Move Permission (group kanbans and My Plan) |
 | **Custom Field** | Create, Get, Get Many, Update, Delete, Get Types, Get Fields |
-| **Task Template** | Create, Get, Update, Delete, Get Fields |
+| **Task Template** | Create, Get, Get Many, Update, Delete, Get Fields |
 | **Template Checklist Item** | Create, Get, Get Many, Update, Delete, Complete, Reopen, Move After, Move Before, Attach Drive Files, Remove Attachments |
 | **Flow** | Create, Get, Update, Delete, Activate, Deactivate, Toggle Pin, Check Name |
 | **Workgroup** | Create, Get, Get Many, Get My Groups, Update, Delete, Set Owner, Check Feature Access |
@@ -291,6 +291,20 @@ Messenger → Message → Get Many** and the Dialog ID `chat<chatId>`; `chatId` 
 The comment events of the **Bitrix24 Trigger** changed with it. According to the documentation,
 Task Comment Updated and Task Comment Deleted are not sent for such tasks, and Task Comment Added
 comes with `ID` 0 and the message ID in `MESSAGE_ID`. A real delivery was not tried.
+
+### Templates
+
+**Task Template → Get Many** (`tasks.template.list`, in the documentation since 18.11.2026) lists
+the templates the webhook user can see: their own, those shared with them in the template access
+settings, and those of departments their template permissions cover. Administrator rights do not
+widen the list, and being responsible, a participant or an observer of a template gives no access
+to it. Filter, Order and Fields to Return take only the fields the documentation names (the hint
+under Filter lists them); left empty, Fields to Return brings every field, custom `UF_` fields,
+checklist, access and tags included, which a field list cannot ask for. Bitrix24 answers the rows
+keyed by template ID, which loses their order on the way, so the node sorts them again by Order.
+
+**Create** needs `TITLE` and `RESPONSIBLE_ID`. The webhook user becomes the template's creator;
+`CREATED_BY` counts only when that user is an administrator.
 
 ### Statuses
 
@@ -1172,14 +1186,21 @@ Bitrix24 has two limits, and they punish different things.
 **Requests per second.** 2 per second on most plans and 5 on Enterprise, as a leaky bucket
 with a burst of 50 (250 on Enterprise), counted per portal **and per source IP**. Every
 workflow on one n8n instance shares it, so the nodes queue requests per portal. Over the limit,
-Bitrix24 answers `QUERY_LIMIT_EXCEEDED` before running anything, and the node retries that
-with backoff.
+Bitrix24 answers `QUERY_LIMIT_EXCEEDED` (in REST 3.0 `BITRIX_REST_V3_EXCEPTION_RATELIMITEXCEPTION`)
+before running anything, and the node retries both with backoff.
 
 **Execution time.** Each method has a budget of server time per ten minutes, per webhook. The
-exact figure is set by Bitrix24 per portal; the documentation's own example uses 480 seconds. Past that, the method answers `OPERATION_TIME_LIMIT` for up to ten minutes for
+limits page of 24.11.2026 puts it at 420 seconds of accumulated method time per application or
+webhook in the cloud. Past that, the method answers `OPERATION_TIME_LIMIT` for up to ten minutes for
 everyone using that webhook. The node does not wait that out; it fails with the reason. Heavy
 filters, `select: ["*"]` on large lists and offset paging burn this budget. A separate webhook
 per integration keeps one runaway workflow from blocking the others.
+
+**Query time.** A single database query inside a method has a time limit, set in the `rest` module;
+on-premise it is off by default and 30 seconds once switched on. Past it the call is
+cancelled with `BITRIX_REST_V3_EXCEPTION_LIMITER_QUERYTIMELIMITEXCEPTION` and status 503; the node
+repeats a read, not a write. Classic methods built on module controllers report the same as a
+generic error 400.
 
 ## Quirks worth knowing
 
@@ -1393,8 +1414,8 @@ it as a required parameter for that reason.
 Return** therefore sends the usual fields rather than nothing.
 
 **A workflow ID is a string.** `bizproc.workflow.instances` answers IDs like
-`66e412fdc9bd44.36306599`, 23 characters; Terminate and Delete take that string, whatever the
-documentation says about the type of `bizproc.workflow.kill`.
+`66e412fdc9bd44.36306599`, 23 characters; Terminate and Delete take that string. The documentation of
+`bizproc.workflow.kill` called it an integer until 25.11.2026 and now agrees.
 
 **Only a process that is still waiting can be stopped.** A process whose template runs straight
 through is over before the next request arrives, and Terminate and Delete then answer "The business

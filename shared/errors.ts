@@ -91,6 +91,10 @@ const HINTS: Record<string, string> = {
 		'Bitrix24 does not know this method — the name is misspelled, the method does not exist on this portal, or the webhook lacks the permission for its module.',
 	QUERY_LIMIT_EXCEEDED:
 		'Bitrix24 refused the request: too many requests per second for this portal from this address. Lower Requests per Second in the credential or spread the workflows out.',
+	BITRIX_REST_V3_EXCEPTION_RATELIMITEXCEPTION:
+		'Bitrix24 refused the request: too many requests per second for this portal from this address. Lower Requests per Second in the credential or spread the workflows out.',
+	BITRIX_REST_V3_EXCEPTION_LIMITER_QUERYTIMELIMITEXCEPTION:
+		'Bitrix24 cancelled the request: a database query inside the method ran past the time limit. Narrow the filter or select fewer fields. A read was already repeated before this error; a write is not repeated, since part of it may have been done.',
 	OPERATION_TIME_LIMIT:
 		'Bitrix24 blocked this method for the webhook: its accumulated execution time over the last ten minutes passed the limit. It unblocks on its own; narrow the filters or select fewer fields to make each call cheaper.',
 	OVERLOAD_LIMIT:

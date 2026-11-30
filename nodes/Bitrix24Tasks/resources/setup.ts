@@ -2,7 +2,8 @@ import type { IDataObject, IExecuteFunctions, INodeProperties } from 'n8n-workfl
 import { NodeOperationError } from 'n8n-workflow';
 
 import { crudOperations } from '../../../shared/crud';
-import { jsonValue } from '../../../shared/params';
+import { listAll, PAGE_SIZE } from '../../../shared/list';
+import { jsonParameter, jsonValue, returnAllProperties, stringList } from '../../../shared/params';
 import { numberProperty, positiveInt, rows } from '../../../shared/props';
 import type { Resource } from '../../../shared/spec';
 import { bitrix24Request } from '../../../shared/transport';
@@ -311,22 +312,120 @@ export const customFieldResource: Resource = {
 
 // ── Templates ─────────────────────────────────────────────────────────────
 
+/** Fields tasks.template.list takes in select, filter and order (documentation of 18.11.2026). */
+const TEMPLATE_LIST_FIELDS =
+	'ID, TITLE, DESCRIPTION, DESCRIPTION_IN_BBCODE, PRIORITY, STATUS, RESPONSIBLE_ID, TIME_ESTIMATE, REPLICATE, CREATED_BY, XML_ID, ALLOW_CHANGE_DEADLINE, ALLOW_TIME_TRACKING, TASK_CONTROL, ADD_IN_REPORT, MATCH_WORK_TIME, GROUP_ID, PARENT_ID, MULTITASK, SITE_ID, REPLICATE_PARAMS, TAGS, ACCOMPLICES, AUDITORS, RESPONSIBLES, DEPENDS_ON, DEADLINE_AFTER, START_DATE_PLAN_AFTER, END_DATE_PLAN_AFTER, TASK_ID, STAGE_ID, TPARAM_TYPE, TPARAM_REPLICATION_COUNT, REPLICATE_TYPE, ZOMBIE, FILES';
+
+function compareValues(a: unknown, b: unknown): number {
+	const empty = (v: unknown): boolean => v === undefined || v === null || v === '';
+	if (empty(a) || empty(b)) return empty(a) === empty(b) ? 0 : empty(a) ? -1 : 1;
+	const x = Number(a);
+	const y = Number(b);
+	if (Number.isFinite(x) && Number.isFinite(y)) return x - y;
+	return String(a).localeCompare(String(b));
+}
+
+/**
+ * tasks.template.list answers its rows keyed by template ID, and parsed JSON puts
+ * integer keys in ascending order whatever order Bitrix24 sent them in. The rows
+ * are put back into the requested order here; a field left out of the rows
+ * (not in Fields to Return) cannot be sorted on and is skipped.
+ */
+export function sortTemplateRows(rows: IDataObject[], order: IDataObject): IDataObject[] {
+	const keys = Object.entries(order).map(([field, direction]) => ({
+		field,
+		sign: String(direction).toUpperCase() === 'DESC' ? -1 : 1,
+	}));
+	if (keys.length === 0) return rows;
+	return rows
+		.map((row, index) => ({ row, index }))
+		.sort((a, b) => {
+			for (const { field, sign } of keys) {
+				if (!(field in a.row) && !(field in b.row)) continue;
+				const result = compareValues(a.row[field], b.row[field]);
+				if (result !== 0) return sign * result;
+			}
+			return a.index - b.index;
+		})
+		.map(({ row }) => row);
+}
+
 export const templateResource: Resource = {
 	value: 'template',
 	name: 'Task Template',
 	description: 'Saved task settings that new tasks, recurring tasks and flows are made from',
-	operations: crudOperations({
-		prefix: 'tasks.template',
-		noun: 'task template',
-		plural: 'task templates',
-		kinds: ['create', 'get', 'update', 'delete', 'getFields'],
-		idKey: 'templateId',
-		fieldsExample: '{"TITLE": "Weekly report", "CREATED_BY": 1, "RESPONSIBLE_ID": 1, "DEADLINE_AFTER": 86400}',
-		descriptions: {
-			create: 'Create a task template; TITLE, CREATED_BY and RESPONSIBLE_ID are required. Bitrix24 has no method to list templates.',
-			getFields: 'Describe the fields a task template has, with types and allowed values',
+	operations: [
+		...crudOperations({
+			prefix: 'tasks.template',
+			noun: 'task template',
+			plural: 'task templates',
+			kinds: ['create', 'get', 'update', 'delete', 'getFields'],
+			idKey: 'templateId',
+			fieldsExample: '{"TITLE": "Weekly report", "RESPONSIBLE_ID": 1, "DEADLINE_AFTER": 86400}',
+			descriptions: {
+				create:
+					'Create a task template; TITLE and RESPONSIBLE_ID are required. The webhook user becomes its creator; only an administrator can name another one in CREATED_BY.',
+				getFields: 'Describe the fields a task template has, with types and allowed values',
+			},
+		}),
+		{
+			value: 'getMany',
+			name: 'Get Many',
+			action: 'Get many task templates',
+			description:
+				'List the task templates the webhook user can see: their own, those shared with them, and those of departments their template permissions cover. Administrator rights do not widen the list.',
+			properties: [
+				...returnAllProperties('task templates'),
+				{
+					displayName: 'Filter (JSON)',
+					name: 'filterJson',
+					type: 'json',
+					default: '{}',
+					description:
+						'Filter object, e.g. {"&gt;ID": 70, "REPLICATE": "N"}. Prefix a field with !, &gt;, &gt;=, &lt;, &lt;= or % (contains).',
+					hint: `Fields allowed in the filter, the order and Fields to Return: ${TEMPLATE_LIST_FIELDS}`,
+				},
+				{
+					displayName: 'Order (JSON)',
+					name: 'orderJson',
+					type: 'json',
+					default: '{}',
+					description: 'Sort object of field names and ASC or DESC, e.g. {"ID": "DESC"}',
+				},
+				{
+					displayName: 'Fields to Return',
+					name: 'select',
+					type: 'string',
+					default: '',
+					description:
+						'Comma-separated field names. Leave empty for all, custom UF_ fields, checklist, access and tags included: those come only without a list.',
+				},
+			],
+			async execute(itemIndex) {
+				const returnAll = this.getNodeParameter('returnAll', itemIndex) as boolean;
+				const limit = returnAll ? undefined : (this.getNodeParameter('limit', itemIndex) as number);
+				// select, filter and order count only inside params; at the top level they are ignored.
+				const params: IDataObject = {};
+				const filter = jsonParameter<IDataObject>(this, 'filterJson', itemIndex, {});
+				if (Object.keys(filter).length > 0) params.filter = filter;
+				const order = jsonParameter<IDataObject>(this, 'orderJson', itemIndex, {});
+				if (Object.keys(order).length > 0) params.order = order;
+				// "*" answers error 140; all fields means no select at all.
+				const select = stringList(this.getNodeParameter('select', itemIndex, ''));
+				if (select.length > 0 && !select.includes('*')) params.select = select;
+				// Whole pages are read and sorted before the limit is applied: a page arrives
+				// reordered by ID, so cutting it first would keep the wrong templates.
+				const rows = await listAll.call(
+					this,
+					'tasks.template.list',
+					Object.keys(params).length > 0 ? { params } : {},
+					{ itemsKey: 'task_templates', limit: limit === undefined ? undefined : Math.ceil(limit / PAGE_SIZE) * PAGE_SIZE, itemIndex },
+				);
+				const sorted = sortTemplateRows(rows, order);
+				return limit === undefined ? sorted : sorted.slice(0, limit);
+			},
 		},
-	}),
+	],
 };
 
 // ── Flows ─────────────────────────────────────────────────────────────────

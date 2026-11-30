@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.13.0 — 30.11.2026
+
+- **Tasks → Task Template → Get Many** lists the task templates the webhook user can see
+  (`tasks.template.list`, in the documentation since 18.11.2026), with Filter, Order and Fields to
+  Return. Administrator rights do not widen the list: a user sees their own templates, those shared
+  with them and those of departments their template permissions cover. Bitrix24 sends the rows keyed
+  by template ID, which loses their order, so the node sorts them again by Order before applying
+  Limit. `*` in Fields to Return, which Bitrix24 answers with error 140, means all fields.
+- **Task Template → Create** says what the documentation of 19.11.2026 says: `TITLE` and
+  `RESPONSIBLE_ID` are required, and `CREATED_BY` counts only for an administrator. The example no
+  longer has `CREATED_BY`. A workflow that sends it keeps working.
+- **Rate limit in REST 3.0.** `BITRIX_REST_V3_EXCEPTION_RATELIMITEXCEPTION`, the REST 3.0 name for
+  `QUERY_LIMIT_EXCEEDED` (limits page of 24.11.2026), is now retried for every method, writes
+  included, since Bitrix24 refuses such a call before running it. Reads were already retried on its
+  status 503. Both it and `BITRIX_REST_V3_EXCEPTION_LIMITER_QUERYTIMELIMITEXCEPTION` (a database
+  query past its time limit) come with a hint.
+- Get Many follows the documentation and was not run on a portal.
+
 ## 0.12.0 — 12.11.2026
 
 - **Tasks → Checklist Item → Delete All** deletes every checklist of a task with its items, members

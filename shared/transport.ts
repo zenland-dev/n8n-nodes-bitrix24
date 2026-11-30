@@ -89,7 +89,8 @@ function backoffDelay(attempt: number): number {
 	return Math.min(2 ** (attempt - 1) * 1000, 16_000) + randomInt(250);
 }
 
-const RETRY_ALWAYS = new Set(['QUERY_LIMIT_EXCEEDED']);
+// REST 3.0 names the same refusal BITRIX_REST_V3_EXCEPTION_RATELIMITEXCEPTION (limits page, 24.11.2026).
+const RETRY_ALWAYS = new Set(['QUERY_LIMIT_EXCEEDED', 'BITRIX_REST_V3_EXCEPTION_RATELIMITEXCEPTION']);
 const RETRY_READS = new Set(['INTERNAL_SERVER_ERROR', 'ERROR_UNEXPECTED_ANSWER']);
 
 /**
@@ -98,8 +99,8 @@ const RETRY_READS = new Set(['INTERNAL_SERVER_ERROR', 'ERROR_UNEXPECTED_ANSWER']
  * Returns the whole response body — `result` together with `next`, `total` and
  * `time` — because list callers need the paging fields next to the data.
  *
- * `QUERY_LIMIT_EXCEEDED` is retried for every method: Bitrix24 rejects such a call
- * before running it. Server errors are retried for reads only. `OPERATION_TIME_LIMIT`
+ * `QUERY_LIMIT_EXCEEDED` and its REST 3.0 twin are retried for every method: Bitrix24
+ * rejects such a call before running it. Server errors are retried for reads only. `OPERATION_TIME_LIMIT`
  * is never waited out here — the block lasts up to ten minutes, longer than any
  * execution should silently hang.
  */

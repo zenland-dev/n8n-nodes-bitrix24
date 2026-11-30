@@ -209,8 +209,8 @@ export const workflowResource: Resource = {
 				if (id === '') {
 					throw new NodeOperationError(this.getNode(), 'Workflow ID is required', { itemIndex });
 				}
-				// Documented as an integer, but an instance ID is the same string Terminate takes,
-				// and Bitrix24 answers ERROR_ACTIVITY_NOT_FOUND to anything else.
+				// An instance ID is the same string Terminate takes; Bitrix24 answers
+				// ERROR_ACTIVITY_NOT_FOUND to anything else. Documented as a string since 25.11.2026.
 				const body = await bitrix24Request.call(this, 'bizproc.workflow.kill', { ID: id }, { itemIndex });
 				return { workflowId: id, deleted: body.result === true };
 			},
