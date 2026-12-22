@@ -51,7 +51,13 @@ export function extractRows(result: unknown, itemsKey?: string): IDataObject[] {
 	}
 
 	const arrays = Object.values(object).filter(Array.isArray);
-	return arrays.length === 1 ? (arrays[0] as IDataObject[]) : [];
+	if (arrays.length === 1) return arrays[0] as IDataObject[];
+
+	// A PHP array with a gap in its numbering arrives as {"0": {...}, "2": {...}}:
+	// crm.requisite.preset.field.list answers so once a field was deleted from the template.
+	const entries = Object.entries(object);
+	const numbered = entries.every(([key, row]) => /^\d+$/.test(key) && row !== null && typeof row === 'object' && !Array.isArray(row));
+	return numbered ? entries.map(([, row]) => row as IDataObject) : [];
 }
 
 function hasCustomOrder(order: unknown): boolean {

@@ -230,7 +230,7 @@ export const recurringDealResource: Resource = {
 			listParams: ['filter', 'order'],
 			fieldsExample: '{"DEAL_ID": 15, "CATEGORY_ID": 0, "IS_LIMIT": "N", "START_DATE": "2026-10-01", "PARAMS": {"MODE": "multiple", "MULTIPLE_TYPE": "month", "MULTIPLE_INTERVAL": 1}}',
 			descriptions: {
-				create: 'Make a deal repeat on a schedule; DEAL_ID is the deal to copy. The template starts active whatever ACTIVE says.',
+				create: 'Make a deal repeat on a schedule; DEAL_ID is the deal to copy. Bitrix24 decides ACTIVE itself: the template starts active when PARAMS gives a next run within the limits, and inactive otherwise. Turn it off with Update.',
 				delete: 'Delete a recurring template setting. Bitrix24 refuses once a deal has been made from it, even a deleted one — delete the template deal instead, which removes the setting with it.',
 			},
 		}),

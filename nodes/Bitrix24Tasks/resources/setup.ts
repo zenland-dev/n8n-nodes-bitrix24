@@ -168,24 +168,44 @@ export const stageResource: Resource = {
 
 const fieldId = numberProperty('Field ID', 'fieldId', 'ID of the custom field, not its name');
 
+/** Bitrix24 fixes MULTIPLE when the field is created: Update answers true and changes nothing. */
+const multipleProperty: INodeProperties = {
+	displayName: 'Multiple',
+	name: 'multiple',
+	type: 'boolean',
+	default: false,
+	description: 'Whether the field holds several values. It cannot change later; ignored for yes/no fields.',
+};
+
 function customFieldOptions(): INodeProperties[] {
 	return [
+		{ displayName: 'Editable by Users', name: 'editInList', type: 'boolean', default: true, description: 'Whether people can change the value of the field' },
 		{ displayName: 'External ID', name: 'xmlId', type: 'string', default: '' },
-		{ displayName: 'Labels (JSON)', name: 'labelsJson', type: 'json', default: '{}', description: 'Label per interface language, e.g. {"en": "Budget", "de": "Budget"}' },
+		{ displayName: 'In Search', name: 'isSearchable', type: 'boolean', default: false, description: 'Whether search looks into the values of the field' },
+		{
+			displayName: 'Labels (JSON)',
+			name: 'labelsJson',
+			type: 'json',
+			default: '{}',
+			description: 'Label on the task form per interface language, e.g. {"en": "Budget", "de": "Budget"}. Update clears the languages left out.',
+		},
 		{ displayName: 'Mandatory', name: 'mandatory', type: 'boolean', default: false, description: 'Whether every task must fill the field' },
-		{ displayName: 'Multiple', name: 'multiple', type: 'boolean', default: false, description: 'Whether the field holds several values; ignored for yes/no fields' },
-		{ displayName: 'Settings (JSON)', name: 'settingsJson', type: 'json', default: '{}', description: 'Type-specific settings, e.g. {"DEFAULT_VALUE": "x", "ROWS": 3} for a string' },
+		{ displayName: 'Settings (JSON)', name: 'settingsJson', type: 'json', default: '{}', description: 'Type-specific settings, e.g. {"DEFAULT_VALUE": "x", "ROWS": 3} for a string or {"PRECISION": 2} for a number' },
+		{ displayName: 'Show in Filter', name: 'showFilter', type: 'boolean', default: false, description: 'Whether the task list can be filtered by the field' },
+		{ displayName: 'Show in List', name: 'showInList', type: 'boolean', default: true, description: 'Whether the task list has a column for the field' },
 		{ displayName: 'Sort', name: 'sort', type: 'number', default: 100 },
 	];
 }
 
 function customFieldParams(ctx: IExecuteFunctions, o: IDataObject, itemIndex: number): IDataObject {
 	const params: IDataObject = {};
-	if (o.label !== undefined) params.LABEL = o.label as string;
 	if (o.xmlId !== undefined) params.XML_ID = o.xmlId as string;
 	if (o.sort !== undefined) params.SORT = Number(o.sort) || 0;
 	if (o.mandatory !== undefined) params.MANDATORY = yn(o.mandatory);
-	if (o.multiple !== undefined) params.MULTIPLE = yn(o.multiple);
+	if (o.showFilter !== undefined) params.SHOW_FILTER = yn(o.showFilter);
+	if (o.showInList !== undefined) params.SHOW_IN_LIST = yn(o.showInList);
+	if (o.editInList !== undefined) params.EDIT_IN_LIST = yn(o.editInList);
+	if (o.isSearchable !== undefined) params.IS_SEARCHABLE = yn(o.isSearchable);
 	const labels = jsonValue<IDataObject>(ctx, o.labelsJson, 'Labels (JSON)', itemIndex, {});
 	if (Object.keys(labels).length > 0) params.EDIT_FORM_LABEL = labels;
 	const settings = jsonValue<IDataObject>(ctx, o.settingsJson, 'Settings (JSON)', itemIndex, {});
@@ -218,15 +238,17 @@ export const customFieldResource: Resource = {
 					],
 				},
 				{ displayName: 'Label', name: 'label', type: 'string', default: '', description: 'Name people see on the task form' },
-				{ displayName: 'Additional Fields', name: 'additionalFields', type: 'collection', placeholder: 'Add Field', default: {}, options: customFieldOptions() },
+				{ displayName: 'Additional Fields', name: 'additionalFields', type: 'collection', placeholder: 'Add Field', default: {}, options: [...customFieldOptions(), multipleProperty].sort((a, b) => a.displayName.localeCompare(b.displayName)) },
 			],
 			async execute(itemIndex) {
-				const o = { ...((this.getNodeParameter('additionalFields', itemIndex, {}) ?? {}) as IDataObject), label: this.getNodeParameter('label', itemIndex, '') as string };
-				const params = {
+				const o = (this.getNodeParameter('additionalFields', itemIndex, {}) ?? {}) as IDataObject;
+				const params: IDataObject = {
 					USER_TYPE_ID: this.getNodeParameter('userTypeId', itemIndex) as string,
 					FIELD_NAME: this.getNodeParameter('fieldName', itemIndex) as string,
+					LABEL: this.getNodeParameter('label', itemIndex, '') as string,
 					...customFieldParams(this, o, itemIndex),
 				};
+				if (o.multiple !== undefined) params.MULTIPLE = yn(o.multiple);
 				const body = await bitrix24Request.call(this, 'task.item.userfield.add', { PARAMS: params }, { itemIndex });
 				return { id: body.result as number, fieldName: params.FIELD_NAME };
 			},
@@ -256,7 +278,7 @@ export const customFieldResource: Resource = {
 			value: 'update',
 			name: 'Update',
 			action: 'Update a task custom field',
-			description: 'Change the label, flags or settings of a custom field; its name and type cannot change',
+			description: 'Change the label, flags or settings of a custom field; its code, type and Multiple cannot change',
 			properties: [
 				fieldId,
 				{
@@ -265,12 +287,21 @@ export const customFieldResource: Resource = {
 					type: 'collection',
 					placeholder: 'Add Field',
 					default: {},
-					options: [...customFieldOptions(), { displayName: 'Label', name: 'label', type: 'string', default: '' } as INodeProperties].sort((a, b) => a.displayName.localeCompare(b.displayName)),
+					options: [...customFieldOptions(), { displayName: 'Label', name: 'label', type: 'string', default: '', description: 'New name of the field on the form, in the list and in the filter, for every language' } as INodeProperties].sort((a, b) => a.displayName.localeCompare(b.displayName)),
 				},
 			],
 			async execute(itemIndex) {
 				const id = positiveInt(this, 'fieldId', itemIndex, 'Field ID');
-				const data = customFieldParams(this, (this.getNodeParameter('updateFields', itemIndex, {}) ?? {}) as IDataObject, itemIndex);
+				const o = (this.getNodeParameter('updateFields', itemIndex, {}) ?? {}) as IDataObject;
+				// Update takes no LABEL; a string in the three labels applies to every language.
+				const label = String(o.label ?? '').trim();
+				const data: IDataObject = {
+					...(label === '' ? {} : { EDIT_FORM_LABEL: label, LIST_COLUMN_LABEL: label, LIST_FILTER_LABEL: label }),
+					...customFieldParams(this, o, itemIndex),
+				};
+				if (Object.keys(data).length === 0) {
+					throw new NodeOperationError(this.getNode(), 'Nothing to update: add at least one field', { itemIndex });
+				}
 				await bitrix24Request.call(this, 'task.item.userfield.update', { ID: id, DATA: data }, { itemIndex });
 				return { id, updated: true };
 			},

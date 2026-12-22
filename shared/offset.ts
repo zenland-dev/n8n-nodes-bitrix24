@@ -25,17 +25,21 @@ export interface OffsetPaging {
 	itemIndex: number;
 	/** Name of the object the paging keys go inside, e.g. PARAMS for imopenlines.config.list.get. */
 	nestedIn?: string;
+	/** Drop rows whose value of this key was seen before, for methods whose pages overlap. */
+	uniqueKey?: string;
 }
 
 /** A runaway guard for offset paging: 2 000 pages of up to 200 rows. */
 const MAX_PAGES = 2_000;
 
 /**
- * Pages a method that takes OFFSET and LIMIT. Stops on a short page, on an empty
- * one, or when `hasMore`, `hasNextPage` or `next` says there is nothing further.
+ * Pages a method that takes OFFSET and LIMIT. `hasMore` or `hasNextPage` decides where
+ * the answer has one: im.recent.list collapses its records into dialogs, so a page in the
+ * middle can be short. Otherwise it stops on a short page, or when `total` is reached.
  */
 export async function offsetList(this: Bitrix24Context, method: string, params: IDataObject, paging: OffsetPaging): Promise<IDataObject[]> {
 	const rows: IDataObject[] = [];
+	const seen = new Set<string>();
 	const offsetKey = paging.offsetKey ?? 'OFFSET';
 	const limitKey = paging.limitKey ?? 'LIMIT';
 	for (let page = 0; page < MAX_PAGES; page++) {
@@ -46,11 +50,24 @@ export async function offsetList(this: Bitrix24Context, method: string, params: 
 		const result = body.result;
 		const container = paging.itemsKey !== undefined && result !== null && typeof result === 'object' && !Array.isArray(result) ? (result as IDataObject)[paging.itemsKey] : result;
 		const pageRows = valuesOf(container);
-		rows.push(...pageRows.slice(0, want));
+		const uniqueKey = paging.uniqueKey;
+		const fresh =
+			uniqueKey === undefined
+				? pageRows
+				: pageRows.filter((row) => {
+						const key = String(row[uniqueKey]);
+						if (seen.has(key)) return false;
+						seen.add(key);
+						return true;
+					});
+		rows.push(...fresh.slice(0, want));
 		if (paging.limit !== undefined && rows.length >= paging.limit) break;
-		if (pageRows.length < paging.pageSize || pageRows.length === 0) break;
+		if (pageRows.length === 0) break;
 		const envelope = result !== null && typeof result === 'object' && !Array.isArray(result) ? (result as IDataObject) : {};
-		if (envelope.hasMore === false || envelope.hasNextPage === false || envelope.hasMorePages === false) break;
+		const more = envelope.hasMore ?? envelope.hasNextPage ?? envelope.hasMorePages;
+		if (more === false) break;
+		if (more === true) continue;
+		if (pageRows.length < paging.pageSize) break;
 		if (body.next === undefined && body.total !== undefined && rows.length >= Number(body.total)) break;
 	}
 	return rows;

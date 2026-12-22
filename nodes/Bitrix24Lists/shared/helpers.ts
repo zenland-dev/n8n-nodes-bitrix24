@@ -37,6 +37,27 @@ export const listIdProperty: INodeProperties = {
 	description: 'ID of the list, as List → Get Many returns it. Give this or List Code.',
 };
 
+/**
+ * Bitrix24 checks access to a group list through its workgroup and answers ACCESS_DENIED
+ * without SOCNET_GROUP_ID. For the other types the same parameter is itself an access error.
+ */
+export const workgroupIdProperty: INodeProperties = {
+	displayName: 'Workgroup ID',
+	name: 'socnetGroupId',
+	type: 'number',
+	default: 0,
+	displayOptions: { show: { iblockType: ['lists_socnet'] } },
+	description:
+		'ID of the workgroup or project the list belongs to. Bitrix24 refuses a group list without it, and the group must have the Lists tool on.',
+};
+
+/** SOCNET_GROUP_ID for a group list, nothing for any other type. */
+export function workgroupParams(ctx: IExecuteFunctions, itemIndex: number, type: unknown): IDataObject {
+	if (type !== 'lists_socnet') return {};
+	const id = Number(ctx.getNodeParameter('socnetGroupId', itemIndex, 0));
+	return Number.isInteger(id) && id > 0 ? { SOCNET_GROUP_ID: id } : {};
+}
+
 export const listCodeProperty: INodeProperties = {
 	displayName: 'List Code',
 	name: 'iblockCode',
@@ -46,7 +67,7 @@ export const listCodeProperty: INodeProperties = {
 	description: 'Symbolic code of the list, instead of its ID',
 };
 
-/** The three parameters every lists method opens with. */
+/** The parameters every lists method opens with; a group list adds its workgroup. */
 export function listTarget(ctx: IExecuteFunctions, itemIndex: number, required = true): IDataObject {
 	const custom = String(ctx.getNodeParameter('iblockTypeCustom', itemIndex, '')).trim();
 	const params: IDataObject = {
@@ -68,13 +89,14 @@ export function listTarget(ctx: IExecuteFunctions, itemIndex: number, required =
 		throw new NodeOperationError(ctx.getNode(), 'A custom list type needs List ID or List Code', { itemIndex });
 	}
 
-	return params;
+	return { ...params, ...workgroupParams(ctx, itemIndex, params.IBLOCK_TYPE_ID) };
 }
 
-/** The same three, as the properties of an operation. */
+/** The same, as the properties of an operation. */
 export function listTargetProperties(required = true): INodeProperties[] {
 	return [
 		iblockTypeProperty,
+		workgroupIdProperty,
 		iblockTypeCustomProperty,
 		required ? { ...listIdProperty, description: `${listIdProperty.description} Required unless List Code is set.` } : listIdProperty,
 		listCodeProperty,

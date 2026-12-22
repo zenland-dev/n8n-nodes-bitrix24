@@ -253,7 +253,8 @@ export const chatMemberResource: Resource = {
 			value: 'add',
 			name: 'Add',
 			action: 'Add members to a chat',
-			description: 'Add users to a group chat',
+			description:
+				'Add users to a group chat. Bitrix24 answers success even when it skipped a wrong ID or someone already in the chat; Get Many shows who is in.',
 			properties: [
 				chatIdProperty(),
 				userIdsProperty,
@@ -352,6 +353,7 @@ export const recentResource: Resource = {
 					flag('Only BitrixGPT Chats', 'onlyCopilot'),
 					flag('Only Open Channels', 'onlyOpenLines'),
 					flag('Only Unread', 'unreadOnly'),
+					flag('Only With Mentions of Me', 'mentionOnly'),
 					flag('Skip Undistributed Open Channels', 'skipUndistributed'),
 				]),
 			],
@@ -361,22 +363,17 @@ export const recentResource: Resource = {
 				const params = recentFlags(f);
 				if (f.onlyOpenLines !== undefined) params.ONLY_OPENLINES = yn(f.onlyOpenLines);
 				if (f.unreadOnly !== undefined) params.UNREAD_ONLY = yn(f.unreadOnly);
+				if (f.mentionOnly !== undefined) params.MENTION_ONLY = yn(f.mentionOnly);
 				if (f.onlyChannel !== undefined) params.ONLY_CHANNEL = yn(f.onlyChannel);
 				if (f.onlyCopilot !== undefined) params.ONLY_COPILOT = yn(f.onlyCopilot);
 				if (f.skipUndistributed !== undefined) params.SKIP_UNDISTRIBUTED_OPENLINES = yn(f.skipUndistributed);
-				const found = await offsetList.call(this, 'im.recent.list', params, {
+				// Pages overlap: Bitrix24 builds them from internal records and collapses those into dialogs.
+				return await offsetList.call(this, 'im.recent.list', params, {
 					pageSize: 200,
 					itemsKey: 'items',
+					uniqueKey: 'id',
 					limit: returnAll ? undefined : (this.getNodeParameter('limit', itemIndex) as number),
 					itemIndex,
-				});
-				// Pages overlap: Bitrix24 builds them from internal records and collapses those into dialogs.
-				const seen = new Set<string>();
-				return found.filter((row) => {
-					const key = String(row.id);
-					if (seen.has(key)) return false;
-					seen.add(key);
-					return true;
 				});
 			},
 		},

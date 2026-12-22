@@ -5,7 +5,14 @@ import { listAll } from '../../../shared/list';
 import { compact, jsonParameter, returnAllProperties } from '../../../shared/params';
 import type { Resource } from '../../../shared/spec';
 import { bitrix24Request } from '../../../shared/transport';
-import { iblockTypeCustomProperty, iblockTypeProperty, listTarget, listTargetProperties } from '../shared/helpers';
+import {
+	iblockTypeCustomProperty,
+	iblockTypeProperty,
+	listTarget,
+	listTargetProperties,
+	workgroupIdProperty,
+	workgroupParams,
+} from '../shared/helpers';
 
 /** FIELDS of lists.add and lists.update, the handful Bitrix24 documents. */
 const listFieldsProperty = {
@@ -95,14 +102,7 @@ export const listResource: Resource = {
 					default: '',
 					description: 'Only the list with this code, instead of its ID',
 				},
-				{
-					displayName: 'Workgroup ID',
-					name: 'socnetGroupId',
-					type: 'number',
-					default: 0,
-					displayOptions: { show: { iblockType: ['lists_socnet'] } },
-					description: 'Only the lists of this workgroup. Group lists live inside one group each.',
-				},
+				workgroupIdProperty,
 				{
 					displayName: 'Order (JSON)',
 					name: 'orderJson',
@@ -113,8 +113,6 @@ export const listResource: Resource = {
 			],
 			async execute(itemIndex) {
 				const params = listTarget(this, itemIndex, false);
-				const groupId = Number(this.getNodeParameter('socnetGroupId', itemIndex, 0));
-				if (Number.isInteger(groupId) && groupId > 0) params.SOCNET_GROUP_ID = groupId;
 				const order = jsonParameter<IDataObject>(this, 'orderJson', itemIndex, {});
 				if (Object.keys(order).length > 0) params.IBLOCK_ORDER = order;
 
@@ -149,14 +147,7 @@ export const listResource: Resource = {
 					default: '',
 					description: 'Name of the list, as people see it',
 				},
-				{
-					displayName: 'Workgroup ID',
-					name: 'socnetGroupId',
-					type: 'number',
-					default: 0,
-					displayOptions: { show: { iblockType: ['lists_socnet'] } },
-					description: 'Workgroup the list belongs to. A group list without it has nowhere to live.',
-				},
+				workgroupIdProperty,
 				listFieldsProperty,
 				messagesProperty,
 				rightsProperty,
@@ -176,8 +167,7 @@ export const listResource: Resource = {
 					FIELDS: { NAME: name, ...fieldsFrom(chosen) },
 				};
 
-				const groupId = Number(this.getNodeParameter('socnetGroupId', itemIndex, 0));
-				if (Number.isInteger(groupId) && groupId > 0) params.SOCNET_GROUP_ID = groupId;
+				Object.assign(params, workgroupParams(this, itemIndex, params.IBLOCK_TYPE_ID));
 				const messages = jsonParameter<IDataObject>(this, 'messagesJson', itemIndex, {});
 				if (Object.keys(messages).length > 0) params.MESSAGES = messages;
 				const rights = jsonParameter<IDataObject>(this, 'rightsJson', itemIndex, {});

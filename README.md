@@ -905,6 +905,9 @@ portal, group lists inside a workgroup, or process lists of the news feed — an
 **List → Get Type** answers the type when only the ID is known. A self-hosted portal with its own
 information block types has **Custom List Type** for them; it needs the list named by ID or code.
 
+A list of a workgroup also needs **Workgroup ID**: Bitrix24 checks access through the group and
+answers `ACCESS_DENIED` without it. The Lists tool has to be on in that group.
+
 ### Fields carry the codes
 
 An element's values live under field codes, not names: `PROPERTY_951`, `PROPERTY_1003`. **Field →
@@ -915,6 +918,26 @@ Those codes go into **Fields (JSON)** of Create and Update and into the filter o
 **Field → Create** fixes the type once and for all: Bitrix24 does not change the type of an existing
 field, and Update wants the type passed again unchanged. Values of a List field go in as
 **Values of a List Field**, one per line.
+
+### Updating an element
+
+Bitrix24 has no partial update of an element. Whatever a call leaves out is cleared, and the name and
+the mandatory fields are required every time. **Element → Update** therefore reads the element first
+and sends its current values back along with the ones in **Fields (JSON)**, so only those change. That
+costs one or two more requests. An edit someone makes between the read and the write is lost.
+
+- A File (Drive) field that holds files cannot be sent back, and neither can a field whose type
+  Bitrix24 does not name. The update then stops with an error and nothing is written. Pass that
+  field in Fields (JSON) yourself. Files of an ordinary File field stay in place on their own.
+- Bitrix24 answers dates in the portal's own format and takes them back as ISO 8601. Sent back as
+  they came, they would be saved with day and month swapped, or empty, without an error, so the node
+  rewrites them. If every date of the element reads both ways, like `02/01/2026`, the node reads the
+  element once more after the update and repeats it when the dates came out different.
+- Your own values in Fields (JSON): dates of custom fields as `2026-12-31` or `2026-12-31 23:45:10`,
+  but `ACTIVE_FROM` and `ACTIVE_TO` in the portal's own format; Money as `1500|EUR`, with the decimal
+  separator the portal uses for that currency.
+- With **Keep Other Fields** off the node sends Fields (JSON) alone and Bitrix24 clears the rest.
+- `IBLOCK_SECTION_ID` in Fields (JSON) moves the element to another section.
 
 ### Files of an element
 

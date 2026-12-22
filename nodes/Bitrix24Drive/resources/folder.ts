@@ -142,11 +142,17 @@ export const folderResource: Resource = {
 			name: 'Copy',
 			action: 'Copy a folder',
 			description:
-				'Copy a folder with everything in it into another folder, on any drive the webhook user can add to. A folder of the same name there stops it: Bitrix24 answers DISK_OBJ_22000.',
+				'Copy a folder with everything in it into another folder, on any drive the webhook user can add to. If a folder of the same name is already there, Bitrix24 copies nothing and the operation fails.',
 			properties: [folderIdProperty, targetFolderIdProperty],
 			async execute(itemIndex) {
 				const params = { id: folderId(this, itemIndex), targetFolderId: readId(this, 'targetFolderId', itemIndex, 'Target Folder ID') };
 				const body = await bitrix24Request.call(this, 'disk.folder.copyTo', params, { itemIndex });
+				if (body.result === null) {
+					throw new NodeOperationError(this.getNode(), 'Bitrix24 did not copy the folder', {
+						itemIndex,
+						description: 'The target folder already holds a folder with this name. Rename one of the two, or copy into another folder.',
+					});
+				}
 				return objectResult(this, body.result, 'copy the folder', itemIndex);
 			},
 		},

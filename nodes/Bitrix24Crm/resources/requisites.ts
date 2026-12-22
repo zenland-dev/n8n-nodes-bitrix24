@@ -196,7 +196,11 @@ export const requisiteTemplateFieldResource: Resource = {
 			context: [presetId],
 			contextParams: (ctx, i) => ({ preset: { ID: positiveInt(ctx, 'presetId', i, 'Template ID') } }),
 			listParams: [],
-			fieldsExample: '{"FIELD_NAME": "RQ_INN", "FIELD_TITLE": "Tax number", "SORT": 100, "IN_SHORT_LIST": "Y"}',
+			fieldsExample: '{"FIELD_NAME": "RQ_INN", "FIELD_TITLE": "Tax number", "SORT": 100}',
+			descriptions: {
+				update:
+					'Change a field of a requisite template. Bitrix24 wants FIELD_NAME every time: give the current code when it stays the same.',
+			},
 		}),
 		{
 			value: 'getAvailable',

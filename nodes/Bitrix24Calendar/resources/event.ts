@@ -136,6 +136,14 @@ const createFields: INodeProperties = {
 				'Where it takes place, as free text. To book a meeting room, write calendar_&lt;ID&gt; with the ID that Calendar → Get Many gives for Meeting Room.',
 		},
 		{
+			displayName: 'Organizer User ID',
+			name: 'host',
+			type: 'number',
+			default: 0,
+			description:
+				'Who organizes the meeting, when it is not the webhook user. It needs Attendee User IDs: an event without participants has no organizer. The creator of the event stays the webhook user.',
+		},
+		{
 			displayName: 'Private',
 			name: 'private',
 			type: 'boolean',
@@ -352,6 +360,17 @@ export const eventResource: Resource = {
 					skip_time: allDay ? 'Y' : 'N',
 					...eventFields(this, itemIndex, source, allDay, zone, from),
 				};
+
+				const host = Number(extra.host ?? 0);
+				if (Number.isInteger(host) && host > 0) {
+					if (params.is_meeting !== 'Y') {
+						throw new NodeOperationError(this.getNode(), 'Organizer User ID needs Attendee User IDs', {
+							itemIndex,
+							description: 'Bitrix24 keeps an organizer only for a meeting with participants. Invite someone, or clear the organizer.',
+						});
+					}
+					params.host = host;
+				}
 
 				const body = await bitrix24Request.call(this, 'calendar.event.add', params, { itemIndex });
 				return eventWritten(body.result);

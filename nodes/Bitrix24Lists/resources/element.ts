@@ -6,6 +6,7 @@ import { jsonParameter, returnAllProperties, stringList } from '../../../shared/
 import { positiveInt } from '../../../shared/props';
 import type { Resource } from '../../../shared/spec';
 import { bitrix24Request } from '../../../shared/transport';
+import { updateKeepingFields } from '../shared/elementUpdate';
 import { listTarget, listTargetProperties, nameById } from '../shared/helpers';
 
 const elementIdProperty: INodeProperties = {
@@ -147,7 +148,8 @@ export const elementResource: Resource = {
 			value: 'update',
 			name: 'Update',
 			action: 'Update a list element',
-			description: 'Change the values of one element; fields you leave out keep what they hold',
+			description:
+				'Change the values of one element. Bitrix24 rewrites the whole element, so the node reads it first and sends back what you leave out.',
 			properties: [
 				...listTargetProperties(),
 				elementIdProperty,
@@ -160,6 +162,14 @@ export const elementResource: Resource = {
 					description: 'New name of the element. Leave empty to keep the current one.',
 				},
 				elementFieldsProperty,
+				{
+					displayName: 'Keep Other Fields',
+					name: 'keepOtherFields',
+					type: 'boolean',
+					default: true,
+					description:
+						'Whether to read the element before the change and send the fields you leave out along with the new ones. When off, Bitrix24 clears every field missing from Fields (JSON), and refuses the update without a name or a mandatory field.',
+				},
 			],
 			async execute(itemIndex) {
 				const params = listTarget(this, itemIndex);
@@ -173,13 +183,22 @@ export const elementResource: Resource = {
 						itemIndex,
 					});
 				}
-				params.FIELDS = fields;
-
-				const body = await bitrix24Request.call(this, 'lists.element.update', params, { itemIndex });
+				let updated: boolean;
+				if (this.getNodeParameter('keepOtherFields', itemIndex, true) === true) {
+					updated = await updateKeepingFields.call(this, params, fields, itemIndex);
+				} else {
+					const body = await bitrix24Request.call(
+						this,
+						'lists.element.update',
+						{ ...params, FIELDS: fields },
+						{ itemIndex },
+					);
+					updated = body.result === true;
+				}
 				return {
 					elementId: params.ELEMENT_ID ?? null,
 					code: params.ELEMENT_CODE ?? null,
-					updated: body.result === true,
+					updated,
 				};
 			},
 		},

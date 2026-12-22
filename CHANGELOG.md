@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.13.1 — 22.12.2026
+
+- **Lists → Element → Update no longer wipes what you leave out.** Bitrix24 rewrites the whole
+  element: a field missing from the call is cleared, and an element found by ID loses its code. The
+  description here said the opposite. The node now reads the element first and sends the current
+  values back along with yours. **Keep Other Fields**, on by default, turns this off. If a
+  File (Drive) field of the element holds files, or Bitrix24 does not say what type a field has, the
+  update stops with an error before anything is written: those values cannot be sent back.
+- **Dates of an element survive the update.** Bitrix24 answers them in the portal's own format and
+  takes them back as ISO 8601, so a date sent as it came would be saved with day and month swapped,
+  or empty, without an error. The node rewrites them. Where the dates of an element do not show which
+  comes first, it reads the element again after the update and repeats it if they came out different.
+- **Lists: Workgroup ID** for lists of a workgroup (`lists_socnet`), in every operation that names a
+  list. Without it Bitrix24 answers `ACCESS_DENIED`.
+- **Tasks → Custom Field → Update** changes the label: it goes to `EDIT_FORM_LABEL`,
+  `LIST_COLUMN_LABEL` and `LIST_FILTER_LABEL`. Multiple is gone from Update, because Bitrix24 does not
+  change it after creation. New in Create and Update: Editable by Users, In Search, Show in Filter,
+  Show in List.
+- **Messenger → Recent Chat → Get Many** has a filter **Only With Mentions of Me**.
+- **Calendar → Event → Create** takes **Organizer User ID** for a meeting with attendees.
+- **Drive → Folder → Copy** says that a folder of that name is already there, where Bitrix24 answers
+  an empty result.
+- **Get Many** no longer stops at a short page when Bitrix24 says there are more rows, and reads the
+  fields of a requisite template, which come keyed by number.
+- Element → Update was run on a live portal, on a list with custom fields of 12 types, single and
+  multiple, and with the activity dates, sort and texts: everything left out kept its value. The other
+  changes follow the documentation of December 2026 and were checked offline.
+
 ## 0.13.0 — 30.11.2026
 
 - **Tasks → Task Template → Get Many** lists the task templates the webhook user can see
